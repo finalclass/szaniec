@@ -8,6 +8,7 @@
   notification_contract
   clock
   app_types
+  text_format
   well.publish
   well.subscribe
   well.rpc

@@ -33,6 +33,7 @@ type Component = {
   class: string;
   role: string | null;
   service: string | null;
+  declaration: string | null;
   location: Position;
 };
 type Report = {
@@ -98,7 +99,7 @@ Deno.test("conforming project exits 0 with classified components", async () => {
   const dir = `${fixtures}/conforming`;
   const { code, json } = await report(dir);
   assert(code === 0, `exit ${code}: ${JSON.stringify(json.findings)}`);
-  assert(json.format === "szaniec-check/3", "format");
+  assert(json.format === "szaniec-check/4", "format");
   assert(json.status === "conforming" && json.findings.length === 0, "status");
   assert(json.profile === "well-ocaml", "profile");
   assert(
@@ -108,9 +109,15 @@ Deno.test("conforming project exits 0 with classified components", async () => {
   );
   const expected: Record<
     string,
-    [string, string, string | null, string | null]
+    [string, string, string | null, string | null, string?]
   > = {
-    task_manager: ["library", "service", "manager", "TaskManager"],
+    task_manager: [
+      "library",
+      "service",
+      "manager",
+      "TaskManager",
+      "contracts/TaskManager.cyrograf",
+    ],
     task_manager_contract: ["library", "contract", "manager", "TaskManager"],
     task_manager_spec: ["library", "spec", "manager", "TaskManager"],
     task_manager_wire: ["library", "wire", "manager", "TaskManager"],
@@ -125,23 +132,44 @@ Deno.test("conforming project exits 0 with classified components", async () => {
     notification: ["library", "service", "utility", "Notification"],
     pricing_engine: ["library", "service", "engine", "PricingEngine"],
     web_client: ["library", "local", "client", null],
-    clock: ["library", "local", "utility", null],
-    app_types: ["library", "local", "utility", null],
+    clock: [
+      "library",
+      "local",
+      "utility",
+      null,
+      "contracts/Clock.cyrograf",
+    ],
+    app_types: ["library", "contract-data", null, null],
+    text_format: ["library", "plain", null, null],
+    icons: ["library", "plain", null, null],
     main: ["executable", "root", null, null],
     test_tasks: ["test", "test", null, null],
   };
-  for (const [name, [kind, cls, role, service]] of Object.entries(expected)) {
+  for (
+    const [name, [kind, cls, role, service, declaration]] of Object.entries(
+      expected,
+    )
+  ) {
     const c = json.components.find((c) => c.name === name);
     assert(
       c && c.kind === kind && c.class === cls && c.role === role &&
-        c.service === service,
+        c.service === service && c.declaration ===
+          (declaration ??
+            (service === null ? null : `contracts/${service}.cyrograf`)),
       `${name}: ${JSON.stringify(c)}`,
     );
   }
+  assert(
+    !json.components.some((c) => c.declaration === "contracts/Data.cyrograf"),
+    "a data-only contract with no matching library declares nothing",
+  );
   const text = await check(dir);
   assert(
     text.code === 0 && text.stdout.includes("conforming") &&
-      text.stdout.includes("0 finding(s)"),
+      text.stdout.includes("0 finding(s)") &&
+      text.stdout.includes(
+        "2 local components, 2 plain libraries, 1 contract data library",
+      ),
     text.stdout,
   );
   // --project-root is equivalent to the positional directory.
@@ -189,7 +217,7 @@ Deno.test("directory walk honours dirs, data_only, vendored, subdir, include, se
   );
   assert(
     json.components.find((c) => c.name === "vendor_manager_contract")
-      ?.class === "local",
+      ?.class === "plain",
     "vendored contract was read",
   );
   const got = json.findings.map((f) =>
@@ -258,6 +286,9 @@ Deno.test("dependency names are classified even when their stanza is absent", as
       at("x_access")
     }`,
     `ROOT-LEAK order_manager app_root undefined-library root ${at("app_root")}`,
+    `PLAIN-COMPONENT text_helpers journal undefined-library local ${
+      at("journal")
+    }`,
   ].sort();
   assert(
     JSON.stringify(got) === JSON.stringify(want),
@@ -265,10 +296,15 @@ Deno.test("dependency names are classified even when their stanza is absent", as
   );
 });
 
-// Each case adds lib/mutation/dune to a copy of the conforming project.
-// [label, dune text, expected [rule, from, to, atom, occurrence?][]]
+// Each case adds lib/mutation/dune, and any extra files, to a copy of the
+// conforming project.
+// [label, dune text, expected [rule, from, to, atom, occurrence?][], extra]
 type Expect = [string, string, string, string, number?];
-const cases: [string, string, Expect[]][] = [
+const declared = (name: string) => ({
+  [`contracts/${name}.cyrograf`]:
+    `struct ${name}Settings {\n  name: String\n}\n`,
+});
+const cases: [string, string, Expect[], Record<string, string>?][] = [
   ["client to client", lib("admin_client", "web_client"), [
     ["ID-CLIENT-CLIENT", "admin_client", "web_client", "web_client"],
   ]],
@@ -383,6 +419,119 @@ const cases: [string, string, Expect[]][] = [
       ],
       ["ID-UTILITY-BUSINESS", "formatting", "web_client", "web_client"],
     ],
+    declared("Formatting"),
+  ],
+  [
+    "rpc-less contract declares a Utility that may hold state and do I/O",
+    lib(
+      "blob_store",
+      "sqlite3 well.db unix eio well.runtime well.publish well.subscribe well.html clock text_format",
+      "well.ppx",
+    ) + lib("ledger_access", "blob_store") + lib("tax_engine", "blob_store"),
+    [],
+    declared("BlobStore"),
+  ],
+  [
+    "plain library without state or I/O is usable by every component",
+    lib(
+      "money_format",
+      "text_format app_types yojson str ppx_deriving.runtime",
+      "ppx_deriving.show",
+    ) + lib("ledger_access", "money_format") +
+    lib("tax_engine", "money_format") +
+    lib("billing_manager", "money_format") +
+    lib("admin_client", "money_format") +
+    lib("formatting", "money_format"),
+    [],
+    declared("Formatting"),
+  ],
+  [
+    "plain library with state or I/O",
+    lib(
+      "formatting",
+      "unix eio eio.unix eio_main well.runtime well.rpc sqlite3 well.db well.publish well.subscribe well.core yojson well.html",
+      "well.ppx",
+    ),
+    [
+      ["PLAIN-IO", "formatting", "unix", "unix"],
+      ["PLAIN-IO", "formatting", "eio", "eio"],
+      ["PLAIN-IO", "formatting", "eio.unix", "eio.unix"],
+      ["PLAIN-IO", "formatting", "eio_main", "eio_main"],
+      ["PLAIN-IO", "formatting", "well.runtime", "well.runtime"],
+      ["PLAIN-IO", "formatting", "well.rpc", "well.rpc"],
+      ["PLAIN-IO", "formatting", "sqlite3", "sqlite3"],
+      ["PLAIN-IO", "formatting", "well.db", "well.db"],
+      ["PLAIN-IO", "formatting", "well.publish", "well.publish"],
+      ["PLAIN-IO", "formatting", "well.subscribe", "well.subscribe"],
+      ["PLAIN-IO", "formatting", "well.core", "well.core"],
+      ["PLAIN-IO", "formatting", "well.ppx", "well.ppx"],
+    ],
+  ],
+  [
+    "plain library depends on components",
+    lib(
+      "formatting",
+      "task_access_contract task_access_api task_manager web_client clock text_format",
+    ),
+    [
+      [
+        "PLAIN-COMPONENT",
+        "formatting",
+        "task_access_contract",
+        "task_access_contract",
+      ],
+      ["PLAIN-COMPONENT", "formatting", "task_access_api", "task_access_api"],
+      ["PLAIN-COMPONENT", "formatting", "task_manager", "task_manager"],
+      ["PLAIN-COMPONENT", "formatting", "web_client", "web_client"],
+      ["PLAIN-COMPONENT", "formatting", "clock", "clock"],
+    ],
+  ],
+  [
+    "component depends on a plain library that renders",
+    lib("page_parts", "icons") +
+    lib("billing_manager", "icons page_parts text_format") +
+    lib("tax_engine", "page_parts") +
+    lib("admin_client", "icons page_parts") +
+    lib("formatting", "icons page_parts"),
+    [
+      ["PRESENTATION-BOUNDARY", "billing_manager", "icons", "icons", 2],
+      [
+        "PRESENTATION-BOUNDARY",
+        "billing_manager",
+        "page_parts",
+        "page_parts",
+        2,
+      ],
+      ["PRESENTATION-BOUNDARY", "tax_engine", "page_parts", "page_parts", 3],
+    ],
+    declared("Formatting"),
+  ],
+  [
+    "contract data library is held to the plain-library rules",
+    lib("extra_types", "cyrograf unix clock app_types") +
+    lib("order_manager_wire", "extra_types"),
+    [
+      ["PLAIN-IO", "extra_types", "unix", "unix"],
+      ["PLAIN-COMPONENT", "extra_types", "clock", "clock"],
+    ],
+  ],
+  [
+    "contract family reaches only contract data libraries",
+    lib(
+      "order_manager_wire",
+      "app_types (re_export app_types) cyrograf (re_export cyrograf) text_format (re_export icons) blob_store",
+    ),
+    [
+      ["CONTRACT-LEAK", "order_manager_wire", "text_format", "text_format"],
+      ["CONTRACT-LEAK", "order_manager_wire", "icons", "icons"],
+      ["DUNE-REEXPORT", "order_manager_wire", "icons", "icons"],
+      ["CONTRACT-LEAK", "order_manager_wire", "blob_store", "blob_store"],
+    ],
+    {
+      ...declared("BlobStore"),
+      "lib/blob_store/dune":
+        "(library (name blob_store) (libraries sqlite3))\n",
+    },
   ],
   [
     "implementation of another service",
@@ -421,6 +570,7 @@ const cases: [string, string, Expect[]][] = [
         "pricing_engine_contract",
         "pricing_engine_contract",
       ],
+      ["CONTRACT-LEAK", "order_manager_wire", "clock", "clock"],
     ],
   ],
   [
@@ -431,9 +581,9 @@ const cases: [string, string, Expect[]][] = [
     ),
     [],
   ],
-  ["framework outside root", lib("formatting", "well.core well.cli"), [
-    ["FRAMEWORK-BOUNDARY", "formatting", "well.core", "well.core"],
-    ["FRAMEWORK-BOUNDARY", "formatting", "well.cli", "well.cli"],
+  ["framework outside root", lib("tax_engine", "well.core well.cli"), [
+    ["FRAMEWORK-BOUNDARY", "tax_engine", "well.core", "well.core"],
+    ["FRAMEWORK-BOUNDARY", "tax_engine", "well.cli", "well.cli"],
   ]],
   ["resource outside access", lib("tax_engine", "sqlite3", "well.ppx"), [
     ["RESOURCE-BOUNDARY", "tax_engine", "sqlite3", "sqlite3"],
@@ -459,12 +609,12 @@ const cases: [string, string, Expect[]][] = [
   [
     "re_export outside the contract family",
     lib(
-      "formatting",
+      "tax_engine",
       "(re_export clock) (re_export yojson)",
     ),
     [
-      ["DUNE-REEXPORT", "formatting", "clock", "clock"],
-      ["DUNE-REEXPORT", "formatting", "yojson", "yojson"],
+      ["DUNE-REEXPORT", "tax_engine", "clock", "clock"],
+      ["DUNE-REEXPORT", "tax_engine", "yojson", "yojson"],
     ],
   ],
   [
@@ -625,12 +775,18 @@ function lib(name: string, libraries: string, pps?: string) {
 `;
 }
 
-for (const [label, text, expected] of cases) {
+for (const [label, text, expected, extra] of cases) {
   Deno.test(`rule: ${label}`, async () => {
     const root = await copy("conforming");
     try {
       await Deno.mkdir(`${root}/lib/mutation`);
       await Deno.writeTextFile(`${root}/lib/mutation/dune`, text);
+      for (const [file, content] of Object.entries(extra ?? {})) {
+        await Deno.mkdir(`${root}/${file.slice(0, file.lastIndexOf("/"))}`, {
+          recursive: true,
+        });
+        await Deno.writeTextFile(`${root}/${file}`, content);
+      }
       const { code, json } = await report(root);
       const got = json.findings.map((f) =>
         [
@@ -835,7 +991,7 @@ Deno.test("every catalog rule is exercised and documented verbatim", async () =>
     new URL("../../docs/contracts/rule-catalog.md", import.meta.url),
   );
   const documented = [...doc.matchAll(/^### ([A-Z-]+)$/gm)].map((m) => m[1]);
-  assert(documented.length === 24, `documented rules ${documented.length}`);
+  assert(documented.length === 26, `documented rules ${documented.length}`);
   for (const rule of documented) {
     const text = coaching.get(rule);
     assert(text, `${rule} is never reported by the tests`);

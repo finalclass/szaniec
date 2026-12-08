@@ -1,0 +1,4 @@
+// Journal is a Utility declared without rpc; its library is absent.
+struct Entry {
+  text: String
+}

@@ -29,7 +29,7 @@ not a conformance rule.
 | Invocation and presentation | Terminal, CI, output formats | CheckClient |
 | Use-case sequence | New inputs to a check, build before measuring | InspectionManager |
 | Reading the build description | dune syntax, directory rules, stanza forms | ProjectAccess |
-| Reading the approved services | `.cyrograf` syntax and location | ArchitectureAccess |
+| Reading the approved contracts | `.cyrograf` syntax and location | ArchitectureAccess |
 | Reading source comments | Language comment syntaxes, which files are source (git ignore rules) | SourceAccess |
 | Reading compiler artifacts | Compiler version, `.cmt` format, preprocessors | ProgramAccess |
 | Conformance criteria | Naming conventions, role matrix, library profile, coaching | ConformanceEngine |
@@ -65,7 +65,7 @@ How-to-access -> Where
 | CheckClient | `bin/` | Parse arguments, render text/JSON, map results to exit status |
 | InspectionManager | `szaniec_inspection_manager` | Run `check` (read, then evaluate) and `complexity` (build, then measure) |
 | ProjectAccess | `szaniec_project_access` | Walk the tree like dune; parse `dune-project` and `dune` files into stanzas, dependencies and positions |
-| ArchitectureAccess | `szaniec_architecture_access` | Read `.cyrograf` files in the walked directories; return services |
+| ArchitectureAccess | `szaniec_architecture_access` | Read `.cyrograf` files in the walked directories; return each contract and its `rpc` methods |
 | SourceAccess | `szaniec_source_access` | Read the source files in the walked directories that git does not ignore; return their comments |
 | ProgramAccess | `szaniec_program_access` | Check `.cmt` freshness and measure every syntactic function |
 | ConformanceEngine | `szaniec_conformance_engine` | Classify stanzas and dependency names, evaluate rules, attach coaching |
@@ -95,15 +95,18 @@ these permitted calls are enforced by the compiler in this repository too.
    directories by default, honours `dirs`, `data_only_dirs` and
    `vendored_dirs`, follows `subdir` and `include`, and never enters
    `_build`. A file that cannot be parsed fails the check (exit 2).
-2. ArchitectureAccess reads the services from `.cyrograf` files with `rpc`
-   methods in the walked directories.
+2. ArchitectureAccess reads the `.cyrograf` contracts in the walked
+   directories with their `rpc` methods.
 3. SourceAccess reads the source files of the walked directories that git
    does not ignore and lexes each language's comments. An unterminated
    comment or string fails the check (exit 2).
-4. ConformanceEngine classifies every stanza and every dependency name by
-   naming convention (service implementation, contract family, facet,
-   composition root, local component), assigns roles, and evaluates each
-   declared dependency; every comment except a shebang is a finding.
+4. ConformanceEngine decides which contracts are services (those with
+   `rpc`) and which declare in-process components (those without), then
+   classifies every stanza and every dependency name by naming convention
+   (service implementation, contract family, facet, composition root,
+   declared or suffixed local component, contract data library, plain
+   library), assigns roles, and evaluates each declared dependency; every
+   comment except a shebang is a finding.
    Findings carry the rule id, both endpoints, the `path:line:col` of the
    offending atom or comment, a message and coaching.
 

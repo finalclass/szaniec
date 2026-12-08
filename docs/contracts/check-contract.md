@@ -1,6 +1,6 @@
 # Contract: szaniec check
 
-Report identifier: `szaniec-check/3`. Profile: `well-ocaml`.
+Report identifier: `szaniec-check/4`. Profile: `well-ocaml`.
 Rules: [rule catalog](rule-catalog.md). Rationale:
 [dune structural enforcement](../decisions/dune-structural-enforcement.md).
 
@@ -55,9 +55,11 @@ dependencies) and `(re_export X)`; `(pps ...)` and `(staged_pps ...)` inside
 `(preprocess ...)` up to `--`, skipping flags; `(ppx_runtime_libraries ...)`.
 A `%{...}` variable in a dependency position is `DUNE-UNSUPPORTED`.
 
-ArchitectureAccess reads `.cyrograf` files in the walked directories; a file
-with at least one `rpc name(Req) -> Res` line is a service named after its
-file stem.
+ArchitectureAccess reads `.cyrograf` files in the walked directories and
+their `rpc name(Req) -> Res` lines. A file with at least one `rpc` is a
+service named after its file stem; a file without `rpc` declares the library
+whose key equals its stem's key an in-process component, and declares
+nothing when no library matches (a data-only contract).
 
 ## Source files
 
@@ -92,15 +94,22 @@ in a TypeScript string) is string content and is not read.
 
 ## Classification
 
-See the table in the [decision record](../decisions/dune-structural-enforcement.md#naming-conventions-are-the-policy).
+See the [rule catalog](rule-catalog.md#components-and-roles) and the
+decision records on [dune structural enforcement](../decisions/dune-structural-enforcement.md#naming-conventions-are-the-policy)
+and [declared Utilities](../decisions/declared-utilities.md).
 Precedence: `_root` suffix, service key, contract family
 (`_contract`, `_browser`, `_spec`, `_wire`), facet (longest
-`<service>_` prefix on underscore boundaries), local component. Roles come
-from the service name or, for local components, the library name suffix.
+`<service>_` prefix on underscore boundaries), local component declared by
+an rpc-less `.cyrograf`, local component with a role suffix, contract data
+library (a defined stanza depending on the contract runtime), plain library.
+Roles come from the service name or, for local components, the library
+name: its suffix, otherwise Utility when a `.cyrograf` declares it. Plain
+and contract data libraries have no role.
 
 A dependency name not defined by any scanned stanza is classified with the
-same conventions. If it is an exact name of the Well profile table, contains
-a dot, or classifies as a plain local Utility, it is an external library.
+same conventions (it cannot be a contract data library, because its
+dependencies are unknown). If it is an exact name of the Well profile table,
+contains a dot, or classifies as a plain library, it is an external library.
 Otherwise it is evaluated like a project library, and its endpoint kind is
 `undefined-library`.
 
@@ -108,7 +117,7 @@ Otherwise it is evaluated like a project library, and its endpoint kind is
 
 ```json
 {
-  "format": "szaniec-check/3",
+  "format": "szaniec-check/4",
   "status": "violations",
   "project": "/abs/path",
   "profile": "well-ocaml",
@@ -119,7 +128,11 @@ Otherwise it is evaluated like a project library, and its endpoint kind is
   "components": [
     {"name": "task_access_api", "kind": "library", "class": "facet",
      "role": "access", "service": "TaskAccess",
-     "location": {"path": "lib/task_access/dune", "line": 12, "col": 8}}
+     "declaration": "contracts/TaskAccess.cyrograf",
+     "location": {"path": "lib/task_access/dune", "line": 12, "col": 8}},
+    {"name": "icons", "kind": "library", "class": "plain",
+     "role": null, "service": null, "declaration": null,
+     "location": {"path": "lib/icons/dune", "line": 3, "col": 8}}
   ],
   "findings": [
     {"rule": "ID-CLIENT-ACCESS",
@@ -137,15 +150,20 @@ Otherwise it is evaluated like a project library, and its endpoint kind is
 
 - `components[].kind`: `library`, `executable`, `test`.
 - `components[].class`: `service`, `contract`, `browser-contract`, `spec`,
-  `wire`, `facet`, `local`, `root`, `test`. `role` is `client`, `manager`,
-  `engine`, `access`, `utility`, or null for roots and tests; `service` is
-  the owning service or null. `location` is the name atom.
+  `wire`, `facet`, `local`, `plain`, `contract-data`, `root`, `test`.
+  `plain` and `contract-data` entries are libraries, not components: their
+  `role` is null. `role` is `client`, `manager`, `engine`, `access`,
+  `utility`, or null for roots, tests, plain and contract data libraries;
+  `service` is the owning service or null; `declaration` is the `.cyrograf`
+  that declares the component (the owning service's file, or the rpc-less
+  contract of a declared local component) or null. `location` is the name
+  atom.
 - `from`/`to` endpoints: `kind` is a stanza kind, `undefined-library`,
   `external`, `dune-project`, `directory`, `construct`, `setting`,
   `source-file` or `comment`;
   `class` is a component class, `external`, `external:<category>`
-  (`framework`, `resource`, `publish`, `subscribe`, `presentation`),
-  `project` or `dune`.
+  (`framework`, `resource`, `publish`, `subscribe`, `presentation`,
+  `system`, `contract-runtime`), `project` or `dune`.
 - For `SOURCE-COMMENT`, `from` is `{"name": <path>, "kind": "source-file",
   "class": <language>}`, `to` is `{"name": "line comment" | "block comment" |
   "documentation comment", "kind": "comment", "class": "source"}`, and `end`

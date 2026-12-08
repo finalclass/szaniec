@@ -1,5 +1,5 @@
 (* CheckClient rendering of the check report: human text grouped by rule,
-   or szaniec-check/3 JSON. *)
+   or szaniec-check/4 JSON. *)
 
 open Szaniec_model
 open Conformance
@@ -29,6 +29,10 @@ let json (r : report) : string =
       ; ("role", role_json c.component_role)
       ; ( "service"
         , match c.component_service with
+          | Some s -> `String s
+          | None -> `Null )
+      ; ( "declaration"
+        , match c.component_declaration with
           | Some s -> `String s
           | None -> `Null )
       ; ("location", position_json c.component_at) ]
@@ -96,7 +100,7 @@ let text (r : report) : string =
     Printf.sprintf "%d %s" n (if n = 1 then one else many)
   in
   add
-    "szaniec check (%s): %s\n  %s, %s, %s, %s, %s\n"
+    "szaniec check (%s): %s\n  %s, %s, %s, %s, %s, %s, %s\n"
     r.profile
     (status r)
     (plural (List.length r.services) "service" "services")
@@ -107,7 +111,12 @@ let text (r : report) : string =
              r.components ) )
        "service library"
        "service libraries" )
-    (plural (count Local) "local library" "local libraries")
+    (plural (count Local) "local component" "local components")
+    (plural (count Plain) "plain library" "plain libraries")
+    (plural
+       (count Contract_data)
+       "contract data library"
+       "contract data libraries" )
     (plural (count Root) "root" "roots")
     (plural (count Test) "test" "tests") ;
   let rules =

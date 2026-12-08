@@ -6,6 +6,7 @@
   order_manager_contract
   notification_contract
   clock
+  icons
   well.http
   well.html
   well.web

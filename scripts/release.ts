@@ -90,7 +90,7 @@ try {
     await run(`${scratch}/szaniec`, ["check", project, "--json"], nested),
   );
   if (
-    conforming.format !== "szaniec-check/3" ||
+    conforming.format !== "szaniec-check/4" ||
     conforming.status !== "conforming" || conforming.components.length !== 2
   ) {
     throw new Error("Relocated bundle did not check the smoke project.");
@@ -107,7 +107,7 @@ try {
   const findings = JSON.parse(decoder.decode(violating.stdout)).findings;
   if (
     violating.code !== 1 || findings.length !== 1 ||
-    findings[0].rule !== "ID-UTILITY-BUSINESS" ||
+    findings[0].rule !== "PLAIN-COMPONENT" ||
     !findings[0].coaching
   ) {
     throw new Error("Relocated bundle did not report the coached violation.");

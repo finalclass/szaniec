@@ -69,6 +69,14 @@ type project =
   ; directories: string list
         (* walked source and data directories, "" is the root *) }
 
+(* A .cyrograf contract file as read, whether or not it declares rpc
+   methods. Which contracts are services is policy, decided by
+   ConformanceEngine. *)
+type contract =
+  { contract_name: string (* file stem, e.g. "FileStorage" *)
+  ; contract_source: string (* relative path of the .cyrograf file *)
+  ; contract_methods: string list (* rpc method names, possibly none *) }
+
 (* A service declared by a .cyrograf contract with rpc methods. *)
 type service =
   { service_name: string (* file stem, e.g. "AIAccess" *)

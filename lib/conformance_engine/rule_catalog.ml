@@ -12,6 +12,17 @@ let no_silencing =
   " Do not edit dune files, rename libraries or move code into a Utility just \
    to silence this finding; change the design."
 
+let placement =
+  " Decide where shared code belongs in this order. First, is it business \
+   logic? Then it belongs in a Manager, an Engine or a ResourceAccess: name \
+   the library accordingly and give it a .cyrograf contract. Second, if it is \
+   not business logic but needs state, I/O or a place on the architecture \
+   diagram, it is a Utility: it must pass the cappuccino machine test from \
+   Righting Software (could this component plausibly be used in any other \
+   system, such as a smart cappuccino machine?) and it must have a .cyrograf \
+   that declares it. Third, a general helper with no state, no I/O and no \
+   business knowledge may stay a plain library."
+
 let rules =
   [ { id= "DUNE-TRANSITIVE"
     ; title= "dune-project must disable implicit transitive dependencies"
@@ -29,7 +40,7 @@ let rules =
         "(re_export X) makes X visible to every consumer, which turns a \
          private dependency into part of the public contract and lets callers \
          bypass the closed architecture. Only a contract-family library may \
-         re-export, and only its own family, a Utility data library or a \
+         re-export, and only its own family, a contract data library or a \
          framework-neutral external library. Remove the re_export and let each \
          consumer declare what it really uses; if the consumer is not allowed \
          to depend on X, its design must change, not the export." }
@@ -61,11 +72,14 @@ let rules =
     ; coaching=
         "A contract describes what a service does, never how. A contract, \
          browser, spec or wire library may depend only on its own family, \
-         Utility data libraries and external libraries. A dependency on an \
-         implementation, on another service or on a business component leaks \
-         that component into every caller. Move the shared data types into a \
-         Utility data library (or into the contract itself) and keep behaviour \
-         in the implementation library."
+         contract data libraries generated from .cyrograf contracts and \
+         external libraries. A dependency on an implementation, on another \
+         service, on a business component, on a Utility or on a plain helper \
+         library leaks that library into every caller. Declare the shared data \
+         types in a .cyrograf contract (a data-only .cyrograf when several \
+         services share them) so the contract compiler generates them into a \
+         contract data library, and keep behaviour in the implementation \
+         library."
         ^ no_silencing }
   ; { id= "ID-CLIENT-CLIENT"
     ; title= "Client calls another Client"
@@ -73,8 +87,8 @@ let rules =
         "Clients never call each other. Each Client is an entry point for its \
          own audience and volatility; a Client calling a Client chains \
          presentation concerns and hides a use case. Put the shared use case \
-         behind a Manager contract that both Clients call, and share pure \
-         presentation helpers only through a Utility."
+         behind a Manager contract that both Clients call."
+        ^ placement
         ^ no_silencing }
   ; { id= "ID-CLIENT-ENGINE"
     ; title= "Client calls an Engine"
@@ -117,8 +131,8 @@ let rules =
          Engine encapsulates one volatile activity; chaining Engines \
          hard-codes a workflow inside the business logic. Return the result to \
          the Manager and let the Manager call the next Engine. If two Engines \
-         share an algorithm, that is either one Engine or a Utility with no \
-         business knowledge."
+         share an algorithm, it may really be one Engine."
+        ^ placement
         ^ no_silencing }
   ; { id= "ID-ENGINE-MANAGER"
     ; title= "Engine calls a Manager"
@@ -139,8 +153,8 @@ let rules =
     ; coaching=
         "ResourceAccess services never call each other; atomic business verbs \
          are composed by the Manager. Return the data to the Manager and let \
-         it call the other ResourceAccess. If both need the same resource \
-         helper, put it in a Utility with no business knowledge."
+         it call the other ResourceAccess."
+        ^ placement
         ^ no_silencing }
   ; { id= "ID-ACCESS-OUTBOUND"
     ; title= "ResourceAccess calls a Manager or Engine"
@@ -159,13 +173,11 @@ let rules =
   ; { id= "ID-UTILITY-BUSINESS"
     ; title= "Utility depends on a business component"
     ; coaching=
-        "Utilities are infrastructure any layer may use - the 'cappuccino \
-         machine' test: it could serve any system - and must not depend on \
+        "Utilities are infrastructure any layer may use and must not depend on \
          business components (Managers, Engines, ResourceAccess, Clients). \
          Invert the dependency: the business component calls the Utility and \
-         passes the data it needs. If the code really encodes business rules, \
-         it is not a Utility; make it an Engine or ResourceAccess and name it \
-         accordingly."
+         passes the data it needs."
+        ^ placement
         ^ no_silencing }
   ; { id= "ROOT-LEAK"
     ; title= "component depends on the composition root"
@@ -191,10 +203,10 @@ let rules =
   ; { id= "RESOURCE-BOUNDARY"
     ; title= "component touches a resource directly"
     ; coaching=
-        "Only ResourceAccess (and infrastructure Utilities) touch resources \
-         such as the database, network, mail or authentication store. Get the \
-         data through a ResourceAccess contract that exposes atomic business \
-         verbs, not CRUD over the resource."
+        "Only ResourceAccess and Utilities declared by a .cyrograf touch \
+         resources such as the database, network, mail or authentication \
+         store. Get the data through a ResourceAccess contract that exposes \
+         atomic business verbs, not CRUD over the resource."
         ^ no_silencing }
   ; { id= "EVT-PUBLISH-ROLE"
     ; title= "event published outside a Manager"
@@ -228,8 +240,35 @@ let rules =
     ; title= "presentation outside a Client"
     ; coaching=
         "HTTP, HTML and web rendering belong to Clients. Business components \
-         return data; the Client presents it. Move the rendering into the \
-         Client and return structured data from the Manager."
+         return data; the Client presents it. A plain library that renders \
+         (icons, an error page) is presentation too, so only Clients and \
+         Utilities may depend on it. Move the rendering into the Client and \
+         return structured data from the Manager."
+        ^ no_silencing }
+  ; { id= "PLAIN-IO"
+    ; title= "plain library has state or I/O"
+    ; coaching=
+        "A library without a .cyrograf and without a role suffix is a plain \
+         library: a general helper that every component may use freely, so it \
+         must have no state, no I/O and no knowledge of services. This one \
+         uses a library that brings state or I/O (the framework, a resource, \
+         events, the operating system, concurrency or the runtime), so it is a \
+         component and must appear in the design."
+        ^ placement
+        ^ " If it stays a plain library, move the state and I/O into the \
+           component that calls it and pass it the data it needs."
+        ^ no_silencing }
+  ; { id= "PLAIN-COMPONENT"
+    ; title= "plain library depends on a component"
+    ; coaching=
+        "A plain library is a general helper that every component may use, so \
+         it must not know any component: not a service, its contract or facet, \
+         a Utility, a Manager, an Engine, a ResourceAccess nor a Client. \
+         Through it a component would reach what the closed architecture \
+         forbids it to call."
+        ^ placement
+        ^ " If it stays a plain library, let the component that calls it pass \
+           the data it needs instead."
         ^ no_silencing } ]
 
 let find (id : string) : rule =

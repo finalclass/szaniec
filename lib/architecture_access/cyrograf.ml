@@ -1,7 +1,7 @@
 (* Cyrograf contract files: the approved-architecture projection of
-   services. A .cyrograf file that declares rpc methods is a service named
-   after its file stem. Roles are policy and are decided by
-   ConformanceEngine, not here. *)
+   services and in-process components. Only the rpc lines are read; whether
+   a contract is a service, declares a component or carries data only is
+   policy decided by ConformanceEngine, not here. *)
 
 type method_decl =
   { m_name: string

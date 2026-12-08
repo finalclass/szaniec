@@ -46,6 +46,9 @@ editor integration, servers and databases.
 | `dirs`, `data_only_dirs`, `vendored_dirs`, `_`/`.` dirs | Excluded dune files are not parsed | `test/check/run.ts` |
 | `subdir` (also to absent directories), `include`, `select`, `re_export`, comments, block strings | Stanzas and dependencies found at correct positions | `test/check/run.ts` |
 | Generated contract libraries absent from the tree | Dependency names still classified and judged | `test/check/run.ts` |
+| `.cyrograf` without `rpc` matching a library, or matching none | Library becomes a declared component (Utility without a suffix) that may use resources; unmatched contract ignored | `test/check/run.ts` |
+| Library without `.cyrograf` and role suffix | Plain library: passes without state or I/O; `PLAIN-IO` / `PLAIN-COMPONENT` otherwise; components using one that renders get `PRESENTATION-BOUNDARY` unless allowed presentation | `test/check/run.ts` |
+| Library depending on the contract runtime | Contract data library: contract families may depend on and re-export it, not on plain libraries or declared Utilities | `test/check/run.ts` |
 | Several libraries in one directory with `(modules ...)` | Each library is its own component | `test/check/run.ts` |
 | Missing, disabled or too-old `implicit_transitive_deps` | `DUNE-TRANSITIVE`, exit 1 | `test/check/run.ts` |
 | Unparseable dune file or missing `dune-project` | Exit 2 with `path:line:col`, no report | `test/check/run.ts` |

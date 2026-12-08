@@ -1,0 +1,4 @@
+; A plain presentation helper: only Clients and Utilities may use it.
+(library
+ (name icons)
+ (libraries text_format well.html))

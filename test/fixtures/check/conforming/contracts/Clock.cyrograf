@@ -1,0 +1,5 @@
+// Clock is a Utility: it reads the system time for any component. No rpc,
+// so it is an in-process component, not a service.
+struct Instant {
+  seconds: Int
+}

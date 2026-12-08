@@ -28,9 +28,10 @@ Passing them now prints a usage error (exit 2).
 
 What works:
 
-- The `well-ocaml` rule set: 23 rule ids covering the IDesign role matrix,
+- The `well-ocaml` rule set: 25 rule ids covering the IDesign role matrix,
   cross-service implementation access, contract leaks, composition-root
-  leaks, Well framework/resource/event/presentation libraries, `re_export`,
+  leaks, Well framework/resource/event/presentation libraries, plain
+  libraries with state, I/O or knowledge of components, `re_export`,
   unsupported dune constructs and the `implicit_transitive_deps` setting.
 - Dune's directory rules (`dirs`, `data_only_dirs`, `vendored_dirs`, `_`/`.`
   directories), `subdir`, `include`, `select`, `re_export`, `pps`,
@@ -41,8 +42,8 @@ What works:
   shell, PowerShell, VBA, Power Query M and batch sources is a violation,
   including documentation comments and tool directives; only a shebang is
   allowed. Files git ignores are not read.
-- `szaniec check` on the migrated DG (22 services, 145 stanzas) takes about
-  30 ms.
+- `szaniec check` on DG (22 services, 145 stanzas, including the comment
+  scan of every source file) takes about 0.4 s.
 - `szaniec complexity` with `szaniec-cognitive/1` and `szaniec-cc/1` for
   OCaml 5.4 artifacts, including Dune PPX and MLX freshness evidence.
 
@@ -80,7 +81,7 @@ Example text output:
 
 ```text
 szaniec check (well-ocaml): violations
-  5 services, 14 service libraries, 3 local libraries, 1 root, 1 test
+  5 services, 14 service libraries, 2 local components, 2 plain libraries, 1 contract data library, 1 root, 1 test
 
 ID-MANAGER-MANAGER (1)
   lib/billing/dune:3:13: Manager billing_manager depends on contract order_manager_contract of Manager OrderManager
@@ -100,17 +101,30 @@ How names map to components (first match wins):
 | `<svc>_contract`, `<svc>_browser` | callable contract | service's |
 | `<svc>_spec`, `<svc>_wire` | server surface, transport adapter | service's |
 | `<svc>_<anything>` (e.g. `security_api`) | facet of the service | service's |
-| anything else | local component | from its suffix |
+| key of a `.cyrograf` without `rpc` (e.g. `file_storage` for `FileStorage.cyrograf`) | declared local component | from its suffix, otherwise Utility |
+| ends with `manager`, `client`, `engine`, `access` | local component | from its suffix |
+| depends on the contract runtime `cyrograf` | contract data library | none |
+| anything else | plain library | none |
 | `executable`, `test` stanzas | root, test (exempt) | — |
 
-A service is a `.cyrograf` file declaring `rpc` methods. Roles come from the
-name suffix: `manager`, `client`, `engine`, `access`, otherwise Utility.
-Clients call Managers; Managers call Engines and ResourceAccess; Engines call
-ResourceAccess; everyone may use Utilities; nobody calls sideways or up.
-Other services are reached only through `_contract`, `_browser` or a facet.
+A service is a `.cyrograf` file declaring `rpc` methods; a `.cyrograf`
+without `rpc` declares an in-process component. Roles come from the name
+suffix: `manager`, `client`, `engine`, `access`, and Utility for a name
+without a suffix, which only a `.cyrograf` can give. Clients call Managers;
+Managers call Engines and ResourceAccess; Engines call ResourceAccess;
+everyone may use Utilities; nobody calls sideways or up. Other services are
+reached only through `_contract`, `_browser` or a facet.
+
+A library without a `.cyrograf` and without a role suffix is a plain
+library, not a component: every component may use it, and it may have no
+state, no I/O and no knowledge of components (`PLAIN-IO`,
+`PLAIN-COMPONENT`). A plain library that renders HTML makes its users
+presentation users. Libraries generated from contracts are contract data
+libraries: the only project libraries a contract family may use besides
+its own family. See [declared Utilities](docs/decisions/declared-utilities.md).
 
 The [rule catalog](docs/contracts/rule-catalog.md) lists every rule, the
-library profile and the coaching. The JSON report (`szaniec-check/3`) is
+library profile and the coaching. The JSON report (`szaniec-check/4`) is
 specified in the [check contract](docs/contracts/check-contract.md).
 
 ## Inspect function complexity
@@ -208,6 +222,7 @@ dune projects and take several minutes.
   [rule catalog](docs/contracts/rule-catalog.md),
   [complexity metric](docs/contracts/complexity-metric.md).
 - Decisions: [dune structural enforcement](docs/decisions/dune-structural-enforcement.md),
+  [declared Utilities](docs/decisions/declared-utilities.md),
   [stack](docs/decisions/stack.md),
   [Cognitive Complexity](docs/decisions/cognitive-complexity.md),
   [complexity performance](docs/decisions/complexity-performance.md),

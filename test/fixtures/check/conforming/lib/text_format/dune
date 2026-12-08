@@ -1,0 +1,4 @@
+; A plain library: no .cyrograf, no role suffix, no state, no I/O.
+(library
+ (name text_format)
+ (libraries app_types yojson str))

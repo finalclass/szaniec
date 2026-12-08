@@ -44,7 +44,10 @@ what the call-graph checker tried to infer, without interpretation gaps.
 There is no approved policy file. Services are the `.cyrograf` files that
 declare `rpc` methods; their role comes from the name suffix (`manager`,
 `client`, `engine`, `access`, otherwise Utility) — the convention used since
-the first delivery. Library names bind code to services:
+the first delivery. Library names bind code to services (amended by
+[declared Utilities](declared-utilities.md): the last row below is now a
+`.cyrograf`-declared component, a suffixed local component, a contract data
+library or a plain library):
 
 | Library name | Class | Role |
 |---|---|---|
@@ -69,7 +72,8 @@ stanzas. DG generates contract libraries into a gitignored directory, so a
 dependency on `x_access_contract` must be judged as a ResourceAccess contract
 even when its stanza is absent from the scanned tree. Only names that match
 no service and carry no role suffix (and exact or dotted profile names) are
-treated as external libraries.
+treated as external libraries (since [declared Utilities](declared-utilities.md):
+names that classify as a plain library).
 
 ### Why closed-architecture rules on dune edges are enough
 

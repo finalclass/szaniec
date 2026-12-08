@@ -1,7 +1,7 @@
 (* InspectionManager: runs the two use cases.
 
    check: ProjectAccess reads the dune build description, ArchitectureAccess
-   reads the .cyrograf services, ConformanceEngine evaluates them. No build,
+   reads the .cyrograf contracts, ConformanceEngine evaluates them. No build,
    no compiler artifacts.
 
    complexity: optionally runs the project's build, then ProgramAccess
@@ -21,12 +21,12 @@ let check ~(project_root : string) : (Conformance.report, check_error) result =
         ; error_message= e.error_message }
   | Ok project -> (
     match
-      Szaniec_architecture_access.Architecture_access.services
+      Szaniec_architecture_access.Architecture_access.contracts
         ~root:project_root
         ~directories:project.Structure.directories
     with
     | Error message -> Error {error_at= None; error_message= message}
-    | Ok services -> (
+    | Ok contracts -> (
       match
         Szaniec_source_access.Source_access.comments
           ~root:project_root
@@ -40,7 +40,7 @@ let check ~(project_root : string) : (Conformance.report, check_error) result =
           Ok
             (Szaniec_conformance_engine.Conformance_engine.evaluate
                ~project
-               ~services
+               ~contracts
                ~comments ) ) )
 
 type complexity_request =
